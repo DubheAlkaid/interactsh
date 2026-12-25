@@ -147,6 +147,21 @@ node --env-file=.env server.js
 
 直接运行时默认地址为 `http://127.0.0.1:8080/mcp`。上文的 `MCP_PORT` 和 `MCP_BIND` 只控制 Compose 的端口映射。
 
+### 本地模拟分页与日志轮转
+
+[模拟器](./cmd/interactsh-client-mcp/simulation.mjs)仅在内存中生成计时器事件。它不读取客户端日志，不监听网络端口，也不会更改 Compose 服务的保留策略。退出时记录和游标失效。
+
+在 `cmd/interactsh-client-mcp` 目录执行 `node simulation.mjs 60 4096 512`。三个可选参数依次为保留秒数、JSONL 总字节上限和单段字节上限，示例值即默认值。计时器使用模拟时间，输入一行命令得到一行 JSON。
+
+| 命令 | 行为 |
+| --- | --- |
+| `tick 12` | 推进 12 秒，每两秒生成一条带唯一 ID 的记录。每秒淘汰过期记录，写入超出单段上限时自动换段，超过总量时删除最旧记录 |
+| `page 2` | 从最旧的保留记录起读取两条，返回 `records`、`next` 和 `hasMore`。默认页大小 10，范围 1 到 100 |
+| `page 2 <next>` | 将占位符替换为上一页的 `next`，从该位置之后继续读取。读到末尾后再执行 `tick`，可用原游标增量读取 |
+| `health` | 检查记录顺序、过期时间和容量，返回模拟时钟、当前字节数、保留数、淘汰数和轮转次数 |
+
+错误包含 `ok: false`、`error.code` 和 `error.message`。若未读记录已被淘汰，返回 `CURSOR_EXPIRED`，用响应中的 `resume` 替换旧游标即可从当前最早记录继续。跨进程使用旧游标会收到 `BAD_CURSOR`。
+
 ## 自建服务
 
 ### 域名与网络
