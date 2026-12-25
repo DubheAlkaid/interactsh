@@ -72,7 +72,7 @@ Windows 下生成的文件带有 `.exe` 后缀。只想运行客户端也可以�
 
 ### Docker Compose 部署
 
-需要 Docker 和 Compose v2。以下命令从仓库根目录开始执行。先进入服务目录，为首次部署生成独立的访问令牌。已有 `.env` 时请保留原文件。
+需要 Docker 和 Compose v2。以下 Docker 命令以 Linux 为例，使用 Windows PowerShell 或已有 Docker 权限时可省略 `sudo`。以下命令从仓库根目录开始执行。先进入服务目录，为首次部署生成独立的访问令牌。已有 `.env` 时请保留原文件。
 
 ```sh
 cd cmd/interactsh-client-mcp
@@ -95,32 +95,32 @@ Compose 会同时启动两个容器，无需手动安装或启动客户端。
 | 容器 | 职责 |
 | --- | --- |
 | `interactsh-client` | 使用官方镜像 `projectdiscovery/interactsh-client:latest`，默认连接公共服务。将 JSONL 写入共享卷 `events`，会话文件保存在独立卷 `client-state` |
-| `interactsh-client-mcp` | 从当前目录构建，只读挂载 `events`，不挂载会话卷。默认将 HTTP 服务发布到宿主机所有 IPv4 网卡的 8787 端口 |
+| `interactsh-client-mcp` | 从当前目录构建，只读挂载 `events`，不挂载会话卷。默认将 HTTP 服务发布到宿主机所有 IPv4 网卡的 18787 端口 |
 
 可以在 `.env` 中设置 `INTERACTSH_CLIENT_IMAGE` 固定客户端镜像版本。**首次升级到双容器配置时**，原宿主机的 `./data/events.jsonl` 会保留，但 Compose 不再读取它。请停止重复运行的旧客户端。
 
 ```sh
-docker compose up -d --build
-docker compose ps
-docker compose logs --tail 20 interactsh-client
-curl http://127.0.0.1:8787/healthz
+sudo docker compose up -d --build
+sudo docker compose ps
+sudo docker compose logs --tail 20 interactsh-client
+curl http://127.0.0.1:18787/healthz
 ```
 
 健康检查返回 `ok` 只表示 HTTP 服务可用。请通过客户端日志确认注册成功，日志可能含敏感内容。客户端尚未创建文件时，工具调用会返回 `Cannot read events.jsonl`。
 
-用 `docker compose down` 停止两个服务并保留卷。正常停止时客户端收到 SIGINT 并尝试保存会话。**客户端每次启动都会清空当前 JSONL 文件**。如需保留记录，重启前执行 `docker compose cp interactsh-client:/events/events.jsonl ./data/archive.jsonl`，每次使用不同文件名。只更新 MCP 时可执行 `docker compose up -d --no-deps --build interactsh-client-mcp`。
+用 `sudo docker compose down` 停止两个服务并保留卷。正常停止时客户端收到 SIGINT 并尝试保存会话。**客户端每次启动都会清空当前 JSONL 文件**。如需保留记录，重启前执行 `sudo docker compose cp interactsh-client:/events/events.jsonl ./data/archive.jsonl`，每次使用不同文件名。只更新 MCP 时可执行 `sudo docker compose up -d --no-deps --build interactsh-client-mcp`。
 
-使用默认镜像时，在已构建并拉取两个镜像的机器执行 `docker save -o interactsh-client-mcp.tar interactsh-client-mcp:local projectdiscovery/interactsh-client:latest`。在相同架构的目标机上准备 [compose.yaml](./cmd/interactsh-client-mcp/compose.yaml) 和 `.env`，执行 `docker load -i interactsh-client-mcp.tar` 和 `docker compose up -d --no-build --pull never`。客户端仍需要网络连接以访问 Interactsh 服务端。
+使用默认镜像时，在已构建并拉取两个镜像的机器执行 `sudo docker save -o interactsh-client-mcp.tar interactsh-client-mcp:local projectdiscovery/interactsh-client:latest`。在相同架构的目标机上准备 [compose.yaml](./cmd/interactsh-client-mcp/compose.yaml) 和 `.env`，执行 `sudo docker load -i interactsh-client-mcp.tar` 和 `sudo docker compose up -d --no-build --pull never`。客户端仍需要网络连接以访问 Interactsh 服务端。
 
 ### 连接 MCP 客户端
 
-选择 **Streamable HTTP**，地址填 `http://127.0.0.1:8787/mcp`，在客户端的密钥配置中设置请求头 `Authorization: Bearer <MCP_TOKEN 的值>`。此令牌与 Interactsh 的服务端令牌相互独立。服务采用无状态 POST 模式，拒绝携带 `Origin` 的浏览器请求。直接在浏览器地址栏打开端点无法调用工具。
+选择 **Streamable HTTP**，地址填 `http://127.0.0.1:18787/mcp`，在客户端的密钥配置中设置请求头 `Authorization: Bearer <MCP_TOKEN 的值>`。此令牌与 Interactsh 的服务端令牌相互独立。服务采用无状态 POST 模式，拒绝携带 `Origin` 的浏览器请求。直接在浏览器地址栏打开端点无法调用工具。
 
 例如，使用 Codex 时，在启动 Codex 的环境中设置同值的 `MCP_TOKEN`，并在 `config.toml` 中加入以下配置。Compose 的 `.env` 不会自动传给宿主机上的 Codex。
 
 ```toml
 [mcp_servers.interactsh-client-mcp]
-url = "http://127.0.0.1:8787/mcp"
+url = "http://127.0.0.1:18787/mcp"
 bearer_token_env_var = "MCP_TOKEN"
 ```
 
@@ -133,7 +133,7 @@ bearer_token_env_var = "MCP_TOKEN"
 
 每次调用最多分析文件末尾 8 MiB 内以换行符结束的完整记录。`protocol` 可省略，忽略大小写，只过滤 `events`。`limit` 默认 20，范围为 1 到 100。统计始终覆盖整个读取窗口。原始报文、来源 IP、域名和备注不会返回给 MCP 客户端。
 
-远程连接时，将示例中的 `127.0.0.1` 替换为宿主机可达的 IP 或域名，例如 `http://192.0.2.10:8787/mcp`。Compose 默认绑定 `0.0.0.0:8787`，没有来源 IP 白名单，实际可达性仍取决于防火墙、安全组和路由。已有 `.env` 中的 `MCP_BIND` 和 `MCP_PORT` 会覆盖默认值。**HTTP 明文传输令牌**，跨公网使用时建议通过 HTTPS 反向代理访问，并设置 `MCP_BIND=127.0.0.1` 防止绕过同机代理。
+远程连接时，将示例中的 `127.0.0.1` 替换为宿主机可达的 IP 或域名，例如 `http://192.0.2.10:18787/mcp`。Compose 默认绑定 `0.0.0.0:18787`，没有来源 IP 白名单，实际可达性仍取决于防火墙、安全组和路由。已有 `.env` 中的 `MCP_BIND` 和 `MCP_PORT` 会覆盖默认值。**HTTP 明文传输令牌**，跨公网使用时建议通过 HTTPS 反向代理访问，并设置 `MCP_BIND=127.0.0.1` 防止绕过同机代理。
 
 ### 使用 Node.js 直接运行
 
@@ -214,9 +214,9 @@ go test ./pkg/storage -run '^TestFullRoundTrip'
 要验证多实例共享状态，先安装 Docker Compose，并确保本机端口 8080、8081 可用。[测试环境](./deploy/redis-test/docker-compose.yml)使用固定测试令牌和明文 HTTP，请仅在隔离的开发环境运行。
 
 ```sh
-docker compose -f deploy/redis-test/docker-compose.yml up -d --build
+sudo docker compose -f deploy/redis-test/docker-compose.yml up -d --build
 go run ./deploy/redis-test/verify
-docker compose -f deploy/redis-test/docker-compose.yml down
+sudo docker compose -f deploy/redis-test/docker-compose.yml down
 ```
 
 [验证程序](./deploy/redis-test/verify/main.go)向实例 A 注册，向实例 B 发送 HTTP 请求，再从 A 轮询。输出 `verify OK` 表示跨实例读取成功。验证失败时也请执行最后一条命令清理测试容器。

@@ -17,7 +17,7 @@ services:
     build: .
     image: interactsh-client-mcp:local
     ports:
-      - "${MCP_BIND:-0.0.0.0}:${MCP_PORT:-8787}:8080"
+      - "${MCP_BIND:-0.0.0.0}:${MCP_PORT:-18787}:8080"
     depends_on:
       - interactsh-client
     environment:
