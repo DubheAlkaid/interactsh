@@ -1,0 +1,39 @@
+services:
+  interactsh-client:
+    image: ${INTERACTSH_CLIENT_IMAGE:-projectdiscovery/interactsh-client:latest}
+    command: ["-duc", "-json", "-o", "/events/events.jsonl", "-sf", "/state/session.yaml"]
+    stop_signal: SIGINT
+    restart: unless-stopped
+    volumes:
+      - events:/events
+      - client-state:/state
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  interactsh-client-mcp:
+    build: .
+    image: interactsh-client-mcp:local
+    ports:
+      - "${MCP_BIND:-0.0.0.0}:${MCP_PORT:-8787}:8080"
+    depends_on:
+      - interactsh-client
+    environment:
+      MCP_TOKEN: ${MCP_TOKEN:?Set MCP_TOKEN in .env}
+    volumes:
+      - events:/app/data:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+
+volumes:
+  events:
+  client-state:
