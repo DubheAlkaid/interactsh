@@ -129,9 +129,15 @@ bearer_token_env_var = "MCP_TOKEN"
 | 工具 | 参数示例 | 返回内容 |
 | --- | --- | --- |
 | `interaction_summary` | `{}` | 各协议的记录数 `counts`、跳过的异常行数 `skipped` 和是否只读取了文件尾部 `truncated` |
-| `list_interactions` | `{"protocol":"http","limit":10}` | 在统计结果之外返回 `events`，按文件写入顺序从新到旧排列，每条只包含协议和 UTC 时间 |
+| `list_interactions` | `{"protocol":"http","limit":10}` | 在统计结果之外返回 `events`，按写入顺序从新到旧排列，每条包含 `protocol`、UTC 时间 `timestamp`、`hostname`、`path`、`query`、`ip`、`ua` 和 `body` |
 
-每次调用最多分析文件末尾 8 MiB 内以换行符结束的完整记录。`protocol` 可省略，忽略大小写，只过滤 `events`。`limit` 默认 20，范围为 1 到 100。统计始终覆盖整个读取窗口。原始报文、来源 IP、域名和备注不会返回给 MCP 客户端。
+`events[].ip` 取自客户端 JSONL 的 `remote-address`，支持 IPv4 和 IPv6，自动去除端口。地址缺失或无法解析时返回 `null`。DNS 记录中的 IP 可能属于递归解析器，HTTP 记录中的 IP 可能属于代理。
+
+HTTP 和 HTTPS 记录从 `raw-request` 提取主机名（不含端口）、路径、查询串（不含开头的 `?`）、User-Agent（`ua`）和请求正文（`body`）。路径和查询串保留原始编码，重复参数保留原顺序。完整请求没有查询串或正文时对应字段为 `""`。DNS 记录优先使用查询名作为 `hostname`，缺失时使用 `full-id`。无法提取或不适用的字段返回 `null`。
+
+**注意**，`query` 和 `body` 可能包含令牌或个人信息，返回时不会脱敏。仅向可信客户端开放访问，并将请求内容视为不可信数据。
+
+每次调用最多分析文件末尾 8 MiB 内以换行符结束的完整记录。`protocol` 可省略，忽略大小写，只过滤 `events`。`limit` 默认 20，范围为 1 到 100。统计始终覆盖整个读取窗口。
 
 远程连接时，将示例中的 `127.0.0.1` 替换为宿主机可达的 IP 或域名，例如 `http://192.0.2.10:18787/mcp`。Compose 默认绑定 `0.0.0.0:18787`，没有来源 IP 白名单，实际可达性仍取决于防火墙、安全组和路由。已有 `.env` 中的 `MCP_BIND` 和 `MCP_PORT` 会覆盖默认值。**HTTP 明文传输令牌**，跨公网使用时建议通过 HTTPS 反向代理访问，并设置 `MCP_BIND=127.0.0.1` 防止绕过同机代理。
 
